@@ -10,7 +10,12 @@ connectDB();
 const app = express();
 
 // Middleware
-app.use(cors());
+app.use(
+  cors({
+    origin: "https://frontend-tan-five-22.vercel.app",
+    credentials: true,
+  }),
+);
 app.use(express.json());
 
 // Routes
