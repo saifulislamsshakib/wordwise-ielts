@@ -1,6 +1,9 @@
 import axios from "axios";
 
-const API_URL = "http://localhost:5000/api/vocabulary";
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000";
+
+const API_URL = `${API_BASE_URL.replace(/\/$/, "")}/api/vocabulary`;
 
 export const fetchStats = async () => {
   const { data } = await axios.get(`${API_URL}/stats`);
