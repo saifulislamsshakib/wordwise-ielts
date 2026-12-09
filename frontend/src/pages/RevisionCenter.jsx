@@ -5,6 +5,7 @@ import { speakEnglishWord } from "../utils/speech";
 
 const RevisionCenter = () => {
   const [words, setWords] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState("flashcard"); // 'flashcard' | 'mcq'
   const [direction, setDirection] = useState("en-bn"); // 'en-bn' | 'bn-en'
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -17,10 +18,16 @@ const RevisionCenter = () => {
 
   useEffect(() => {
     const loadWords = async () => {
-      const res = await fetchVocabList({ limit: 100 });
-      if (res.success && res.words.length > 0) {
-        const shuffled = [...res.words].sort(() => Math.random() - 0.5);
-        setWords(shuffled);
+      try {
+        const res = await fetchVocabList({ limit: 100 });
+        if (res.success && res.words.length > 0) {
+          const shuffled = [...res.words].sort(() => Math.random() - 0.5);
+          setWords(shuffled);
+        }
+      } catch (error) {
+        console.error("Failed to fetch revision words:", error);
+      } finally {
+        setLoading(false);
       }
     };
     loadWords();
@@ -63,6 +70,14 @@ const RevisionCenter = () => {
       setScore((prev) => prev + 1);
     }
   };
+
+  if (loading) {
+    return (
+      <div className="max-w-2xl mx-auto p-12 text-center text-slate-500">
+        Loading revision words...
+      </div>
+    );
+  }
 
   if (words.length === 0) {
     return (

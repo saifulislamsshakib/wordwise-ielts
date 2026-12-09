@@ -9,8 +9,10 @@ import {
   BrainCircuit,
 } from "lucide-react";
 import { fetchStats } from "../services/vocabService";
+import { useAuth } from "../hooks/useAuth";
 
 const Dashboard = () => {
+  const { user } = useAuth();
   const [stats, setStats] = useState({
     totalWords: 0,
     newWords: 0,
@@ -53,7 +55,9 @@ const Dashboard = () => {
       <div className="bg-gradient-to-r from-indigo-600 to-blue-600 rounded-2xl p-7 text-white flex flex-col md:flex-row justify-between items-start md:items-center gap-4 shadow-md">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold">
-            Welcome to WordWise IELTS
+            {user?.name
+              ? `Welcome, ${user.name}`
+              : "Welcome to WordWise IELTS"}
           </h1>
           <p className="text-indigo-100 mt-1">
             Track your personal vocabulary, master pronunciations, and revise

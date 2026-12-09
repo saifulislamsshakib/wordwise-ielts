@@ -1,37 +1,35 @@
 import axios from "axios";
+import api from "./api";
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:5000";
-
-const API_URL = `${API_BASE_URL.replace(/\/$/, "")}/api/vocabulary`;
+const VOCAB_PATH = "/vocabulary";
 
 export const fetchStats = async () => {
-  const { data } = await axios.get(`${API_URL}/stats`);
+  const { data } = await api.get(`${VOCAB_PATH}/stats`);
   return data;
 };
 
 export const fetchVocabList = async (params = {}) => {
-  const { data } = await axios.get(API_URL, { params });
+  const { data } = await api.get(VOCAB_PATH, { params });
   return data;
 };
 
 export const fetchSingleVocab = async (id) => {
-  const { data } = await axios.get(`${API_URL}/${id}`);
+  const { data } = await api.get(`${VOCAB_PATH}/${id}`);
   return data;
 };
 
 export const addVocabToDB = async (vocabData) => {
-  const { data } = await axios.post(API_URL, vocabData);
+  const { data } = await api.post(VOCAB_PATH, vocabData);
   return data;
 };
 
 export const updateVocabInDB = async (id, updateData) => {
-  const { data } = await axios.put(`${API_URL}/${id}`, updateData);
+  const { data } = await api.put(`${VOCAB_PATH}/${id}`, updateData);
   return data;
 };
 
 export const deleteVocabFromDB = async (id) => {
-  const { data } = await axios.delete(`${API_URL}/${id}`);
+  const { data } = await api.delete(`${VOCAB_PATH}/${id}`);
   return data;
 };
 

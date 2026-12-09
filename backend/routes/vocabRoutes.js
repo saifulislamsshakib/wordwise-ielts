@@ -7,8 +7,12 @@ import {
   updateVocab,
   deleteVocab,
 } from "../controllers/vocabController.js";
+import { protect } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
+
+// Protect all vocabulary routes so each user accesses only their own words
+router.use(protect);
 
 // Statistics Route
 router.get("/stats", getVocabStats);

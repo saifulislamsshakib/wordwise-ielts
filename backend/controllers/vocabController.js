@@ -3,15 +3,21 @@ import Vocabulary from "../models/Vocabulary.js";
 
 const ALLOWED_STATUSES = ["New", "Learning", "Learned", "Need Revision"];
 
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 export const getVocabStats = async (req, res) => {
   try {
+    const userFilter = { user: req.user._id };
     const [totalWords, newWords, learningWords, learnedWords, needRevision] =
       await Promise.all([
-        Vocabulary.countDocuments(),
-        Vocabulary.countDocuments({ learningStatus: "New" }),
-        Vocabulary.countDocuments({ learningStatus: "Learning" }),
-        Vocabulary.countDocuments({ learningStatus: "Learned" }),
-        Vocabulary.countDocuments({ learningStatus: "Need Revision" }),
+        Vocabulary.countDocuments(userFilter),
+        Vocabulary.countDocuments({ ...userFilter, learningStatus: "New" }),
+        Vocabulary.countDocuments({ ...userFilter, learningStatus: "Learning" }),
+        Vocabulary.countDocuments({ ...userFilter, learningStatus: "Learned" }),
+        Vocabulary.countDocuments({
+          ...userFilter,
+          learningStatus: "Need Revision",
+        }),
       ]);
 
     return res.status(200).json({
@@ -78,6 +84,7 @@ export const createVocab = async (req, res) => {
     }
 
     const vocabulary = await Vocabulary.create({
+      user: req.user._id,
       englishWord: englishWord.trim(),
       englishDefinition: String(englishDefinition).trim(),
       banglaMeaning: banglaMeaning.trim(),
@@ -125,10 +132,10 @@ export const getAllVocab = async (req, res) => {
       });
     }
 
-    const filter = {};
+    const filter = { user: req.user._id };
 
     if (typeof search === "string" && search.trim()) {
-      const cleanSearch = search.trim();
+      const cleanSearch = escapeRegex(search.trim());
       filter.$or = [
         { englishWord: { $regex: cleanSearch, $options: "i" } },
         { banglaMeaning: { $regex: cleanSearch, $options: "i" } },
@@ -183,7 +190,10 @@ export const getSingleVocab = async (req, res) => {
       });
     }
 
-    const vocabulary = await Vocabulary.findById(id).lean();
+    const vocabulary = await Vocabulary.findOne({
+      _id: id,
+      user: req.user._id,
+    }).lean();
 
     if (!vocabulary) {
       return res.status(404).json({
@@ -276,8 +286,8 @@ export const updateVocab = async (req, res) => {
       });
     }
 
-    const vocabulary = await Vocabulary.findByIdAndUpdate(
-      id,
+    const vocabulary = await Vocabulary.findOneAndUpdate(
+      { _id: id, user: req.user._id },
       { $set: updates },
       {
         new: true,
@@ -318,7 +328,10 @@ export const deleteVocab = async (req, res) => {
       });
     }
 
-    const vocabulary = await Vocabulary.findByIdAndDelete(id);
+    const vocabulary = await Vocabulary.findOneAndDelete({
+      _id: id,
+      user: req.user._id,
+    });
 
     if (!vocabulary) {
       return res.status(404).json({
