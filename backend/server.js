@@ -1,3 +1,4 @@
+
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -6,6 +7,7 @@ import authRoutes from "./routes/authRoutes.js";
 import vocabRoutes from "./routes/vocabRoutes.js";
 
 dotenv.config();
+
 connectDB();
 
 const app = express();
@@ -20,21 +22,24 @@ const allowedOrigins = [
     : []),
 ].filter(Boolean);
 
-// Middleware
 app.use(
   cors({
     origin: (origin, callback) => {
       if (!origin || allowedOrigins.includes(origin)) {
         return callback(null, true);
       }
-      return callback(new Error("Not allowed by CORS"));
+      console.error("CORS blocked origin:", origin);
+      return callback(null, false);
     },
     credentials: true,
-  }),
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    optionsSuccessStatus: 204,
+  })
 );
+
 app.use(express.json());
 
-// Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/vocabulary", vocabRoutes);
 
@@ -43,6 +48,7 @@ app.get("/", (req, res) => {
 });
 
 const PORT = process.env.PORT || 5000;
+
 app.listen(PORT, () => {
   console.log(`Server running on port ${PORT}`);
 });
