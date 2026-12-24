@@ -33,6 +33,32 @@ export const deleteVocabFromDB = async (id) => {
   return data;
 };
 
+export const fetchSpeakingSentences = async ({
+  word,
+  partOfSpeech,
+  savedExample,
+}) => {
+  const { data } = await api.get(`${VOCAB_PATH}/speaking-sentences`, {
+    params: { word, partOfSpeech, savedExample },
+  });
+  return data;
+};
+
+export const checkSentenceWithAPI = async ({
+  sentence,
+  word,
+  partOfSpeech,
+  savedExample,
+}) => {
+  const { data } = await api.post(`${VOCAB_PATH}/check-sentence`, {
+    sentence,
+    word,
+    partOfSpeech,
+    savedExample,
+  });
+  return data;
+};
+
 //English -> Bangla & Dictionary Auto Lookup
 export const lookupEnglishWord = async (word) => {
   const cleanWord = word.trim().toLowerCase();

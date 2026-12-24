@@ -1,12 +1,38 @@
 import { useEffect, useState } from "react";
-import { Volume2, Eye, CheckCircle, RotateCcw, ArrowRight } from "lucide-react";
-import { fetchVocabList, updateVocabInDB } from "../services/vocabService";
+import {
+  Volume2,
+  Eye,
+  CheckCircle,
+  RotateCcw,
+  ArrowRight,
+  MessageSquareQuote,
+  Send,
+  Loader2,
+  Sparkles,
+  AlertCircle,
+} from "lucide-react";
+import {
+  fetchVocabList,
+  updateVocabInDB,
+  fetchSpeakingSentences,
+  checkSentenceWithAPI,
+} from "../services/vocabService";
 import { speakEnglishWord } from "../utils/speech";
+
+const buildMcqOptionsForIndex = (wordList, index) => {
+  const target = wordList[index];
+  if (!target || wordList.length < 4) return [];
+  const otherWords = wordList.filter((w) => w._id !== target._id);
+  const randomDistractors = [...otherWords]
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 3);
+  return [...randomDistractors, target].sort(() => Math.random() - 0.5);
+};
 
 const RevisionCenter = () => {
   const [words, setWords] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [mode, setMode] = useState("flashcard"); // 'flashcard' | 'mcq'
+  const [mode, setMode] = useState("flashcard"); // 'flashcard' | 'mcq' | 'sentence'
   const [direction, setDirection] = useState("en-bn"); // 'en-bn' | 'bn-en'
   const [currentIndex, setCurrentIndex] = useState(0);
   const [showAnswer, setShowAnswer] = useState(false);
@@ -16,6 +42,16 @@ const RevisionCenter = () => {
   const [selectedOption, setSelectedOption] = useState(null);
   const [score, setScore] = useState(0);
 
+  // Sentence Quiz States
+  const [userSentence, setUserSentence] = useState("");
+  const [checkingSentence, setCheckingSentence] = useState(false);
+  const [sentenceFeedback, setSentenceFeedback] = useState(null);
+  const [practicedWordIds, setPracticedWordIds] = useState([]);
+  const [examplesCache, setExamplesCache] = useState({});
+  const [showExamples, setShowExamples] = useState(false);
+  const [loadingExamples, setLoadingExamples] = useState(false);
+  const [examplesError, setExamplesError] = useState("");
+
   useEffect(() => {
     const loadWords = async () => {
       try {
@@ -23,6 +59,7 @@ const RevisionCenter = () => {
         if (res.success && res.words.length > 0) {
           const shuffled = [...res.words].sort(() => Math.random() - 0.5);
           setWords(shuffled);
+          setMcqOptions(buildMcqOptionsForIndex(shuffled, 0));
         }
       } catch (error) {
         console.error("Failed to fetch revision words:", error);
@@ -35,26 +72,28 @@ const RevisionCenter = () => {
 
   const currentWord = words[currentIndex];
 
-  // MCQ
-  useEffect(() => {
-    if (mode === "mcq" && words.length >= 4 && currentWord) {
-      const otherWords = words.filter((w) => w._id !== currentWord._id);
-      const randomDistractors = otherWords
-        .sort(() => Math.random() - 0.5)
-        .slice(0, 3);
-
-      const options = [...randomDistractors, currentWord].sort(
-        () => Math.random() - 0.5,
-      );
-      setMcqOptions(options);
-      setSelectedOption(null);
-    }
-  }, [currentIndex, mode, words]);
-
-  const handleNext = () => {
+  const resetCardStates = (nextIndex) => {
     setShowAnswer(false);
     setSelectedOption(null);
-    setCurrentIndex((prev) => (prev + 1) % words.length);
+    setUserSentence("");
+    setCheckingSentence(false);
+    setSentenceFeedback(null);
+    setShowExamples(false);
+    setExamplesError("");
+    if (typeof nextIndex === "number") {
+      setMcqOptions(buildMcqOptionsForIndex(words, nextIndex));
+    }
+  };
+
+  const handleModeChange = (nextMode) => {
+    setMode(nextMode);
+    resetCardStates(currentIndex);
+  };
+
+  const handleNext = () => {
+    const nextIndex = (currentIndex + 1) % words.length;
+    setCurrentIndex(nextIndex);
+    resetCardStates(nextIndex);
   };
 
   const handleMarkStatus = async (status) => {
@@ -68,6 +107,109 @@ const RevisionCenter = () => {
     setSelectedOption(option._id);
     if (option._id === currentWord._id) {
       setScore((prev) => prev + 1);
+    }
+  };
+
+  const handleCheckSentence = async (e) => {
+    e.preventDefault();
+    if (!currentWord) return;
+
+    const trimmed = userSentence.trim();
+    if (!trimmed) {
+      setSentenceFeedback({
+        isValid: false,
+        title: "Please write a sentence first.",
+        issues: [
+          'Write a sentence using the word above, or click the "Sentence" button below to learn 1-3 daily speaking examples.',
+        ],
+        suggestions: [],
+      });
+      return;
+    }
+
+    setCheckingSentence(true);
+    setSentenceFeedback(null);
+
+    try {
+      const res = await checkSentenceWithAPI({
+        sentence: trimmed,
+        word: currentWord.englishWord,
+        partOfSpeech: currentWord.partOfSpeech,
+        savedExample: currentWord.exampleSentence || "",
+      });
+
+      if (res.success) {
+        if (res.isValid) {
+          setSentenceFeedback({
+            isValid: true,
+            title: `Great speaking practice! Your sentence is grammatically correct and uses "${currentWord.englishWord}" naturally.`,
+            issues: [],
+            suggestions: [],
+          });
+          setPracticedWordIds((prev) =>
+            prev.includes(currentWord._id) ? prev : [...prev, currentWord._id],
+          );
+        } else {
+          setSentenceFeedback({
+            isValid: false,
+            title: "This sentence is not grammatically complete or correct yet.",
+            issues: (res.issues || []).map((i) => i.message),
+            suggestions: res.suggestions || [],
+          });
+        }
+      }
+    } catch (error) {
+      console.error("Grammar check failed:", error);
+      setSentenceFeedback({
+        isValid: false,
+        title: "Could not check grammar right now.",
+        issues: [
+          error.response?.data?.message ||
+            "Please try again in a moment, or click the Sentence button for examples.",
+        ],
+        suggestions: [],
+      });
+    } finally {
+      setCheckingSentence(false);
+    }
+  };
+
+  const handleToggleExampleSentences = async () => {
+    if (!currentWord) return;
+
+    if (showExamples) {
+      setShowExamples(false);
+      return;
+    }
+
+    setShowExamples(true);
+    setExamplesError("");
+
+    if (examplesCache[currentWord._id]) {
+      return;
+    }
+
+    setLoadingExamples(true);
+    try {
+      const res = await fetchSpeakingSentences({
+        word: currentWord.englishWord,
+        partOfSpeech: currentWord.partOfSpeech,
+        savedExample: currentWord.exampleSentence || "",
+      });
+
+      if (res.success && Array.isArray(res.sentences)) {
+        setExamplesCache((prev) => ({
+          ...prev,
+          [currentWord._id]: res.sentences,
+        }));
+      } else {
+        setExamplesError("Could not load example sentences right now.");
+      }
+    } catch (error) {
+      console.error("Failed to fetch speaking sentences:", error);
+      setExamplesError("Could not load example sentences. Please try again.");
+    } finally {
+      setLoadingExamples(false);
     }
   };
 
@@ -87,34 +229,46 @@ const RevisionCenter = () => {
     );
   }
 
+  const currentExamples = currentWord ? examplesCache[currentWord._id] || [] : [];
+
   return (
     <div className="max-w-3xl mx-auto p-6">
       <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-6">
         <h1 className="text-2xl font-bold text-slate-800">Revision Center</h1>
 
         {/* Mode Switcher */}
-        <div className="flex bg-slate-200 p-1 rounded-lg">
+        <div className="flex flex-wrap bg-slate-200 p-1 rounded-lg gap-1">
           <button
-            onClick={() => setMode("flashcard")}
-            className={`px-4 py-1.5 rounded-md text-sm font-semibold ${
+            onClick={() => handleModeChange("flashcard")}
+            className={`px-3.5 py-1.5 rounded-md text-sm font-semibold transition ${
               mode === "flashcard"
                 ? "bg-white text-indigo-700 shadow-sm"
-                : "text-slate-600"
+                : "text-slate-600 hover:text-slate-900"
             }`}
           >
             Flashcards
           </button>
           <button
-            onClick={() => setMode("mcq")}
+            onClick={() => handleModeChange("mcq")}
             disabled={words.length < 4}
             title={words.length < 4 ? "Need at least 4 words for MCQ" : ""}
-            className={`px-4 py-1.5 rounded-md text-sm font-semibold disabled:opacity-50 ${
+            className={`px-3.5 py-1.5 rounded-md text-sm font-semibold transition disabled:opacity-50 ${
               mode === "mcq"
                 ? "bg-white text-indigo-700 shadow-sm"
-                : "text-slate-600"
+                : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            MCQ Quiz {words.length < 4 && "(Min 4 words)"}
+            MCQ Quiz {words.length < 4 && "(Min 4)"}
+          </button>
+          <button
+            onClick={() => handleModeChange("sentence")}
+            className={`px-3.5 py-1.5 rounded-md text-sm font-semibold transition ${
+              mode === "sentence"
+                ? "bg-white text-indigo-700 shadow-sm"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            Sentence Quiz
           </button>
         </div>
       </div>
@@ -268,6 +422,255 @@ const RevisionCenter = () => {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* SENTENCE QUIZ MODE (Daily Speaking Practice) */}
+      {mode === "sentence" && currentWord && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm space-y-6">
+          <div className="flex justify-between text-sm font-semibold text-slate-500">
+            <span>
+              Word {currentIndex + 1} / {words.length}
+            </span>
+            <span className="text-indigo-600">
+              Practiced: {practicedWordIds.length}
+            </span>
+          </div>
+
+          {/* Target Word Prompt */}
+          <div className="text-center py-4 bg-slate-50 border border-slate-200 rounded-xl px-4">
+            <p className="text-xs uppercase tracking-wider text-slate-400 mb-2">
+              Make a daily speaking sentence using this word:
+            </p>
+            <div className="flex items-center justify-center gap-3">
+              <h2 className="text-3xl md:text-4xl font-bold text-slate-800 capitalize">
+                {currentWord.englishWord}
+              </h2>
+              <button
+                type="button"
+                onClick={() => speakEnglishWord(currentWord.englishWord)}
+                title="Listen Pronunciation"
+                className="p-2.5 bg-indigo-100 text-indigo-600 rounded-full hover:bg-indigo-200 transition"
+              >
+                <Volume2 className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-500">
+              {currentWord.partOfSpeech && (
+                <span className="px-2.5 py-0.5 bg-white border border-slate-200 rounded-full italic">
+                  {currentWord.partOfSpeech}
+                </span>
+              )}
+              {currentWord.ipaPronunciation && (
+                <span>{currentWord.ipaPronunciation}</span>
+              )}
+            </div>
+
+            <p className="mt-3 text-base font-semibold text-indigo-700">
+              {currentWord.banglaMeaning}
+            </p>
+          </div>
+
+          {/* User Sentence Input Form */}
+          <form onSubmit={handleCheckSentence} className="space-y-4">
+            <div>
+              <label
+                htmlFor="speaking-sentence-input"
+                className="block text-sm font-medium text-slate-700 mb-1.5"
+              >
+                Your Daily Speaking Sentence
+              </label>
+              <textarea
+                id="speaking-sentence-input"
+                rows="3"
+                value={userSentence}
+                onChange={(e) => {
+                  setUserSentence(e.target.value);
+                  if (sentenceFeedback) setSentenceFeedback(null);
+                }}
+                placeholder={`Write a natural daily sentence using "${currentWord.englishWord}"...`}
+                className="w-full px-4 py-3 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            {/* Action Buttons: Check Sentence, Sentence (Examples), Listen */}
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={checkingSentence}
+                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-sm inline-flex items-center gap-2 transition disabled:opacity-60"
+              >
+                {checkingSentence ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                {checkingSentence ? "Checking..." : "Check Sentence"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleExampleSentences}
+                className={`px-5 py-2.5 rounded-xl font-semibold text-sm inline-flex items-center gap-2 border transition ${
+                  showExamples
+                    ? "bg-amber-100 border-amber-300 text-amber-900"
+                    : "bg-amber-50 border-amber-200 hover:bg-amber-100 text-amber-800"
+                }`}
+              >
+                <MessageSquareQuote className="w-4 h-4" /> Sentence
+              </button>
+
+              {userSentence.trim() && (
+                <button
+                  type="button"
+                  onClick={() => speakEnglishWord(userSentence.trim())}
+                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold text-sm inline-flex items-center gap-2 transition"
+                >
+                  <Volume2 className="w-4 h-4" /> Speak My Sentence
+                </button>
+              )}
+            </div>
+          </form>
+
+          {/* User Sentence Grammar Feedback & Suggestions */}
+          {sentenceFeedback && (
+            <div
+              className={`p-4 rounded-xl border text-sm space-y-3 ${
+                sentenceFeedback.isValid
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                  : "bg-rose-50 border-rose-200 text-rose-900"
+              }`}
+            >
+              <div className="flex items-start gap-2 font-semibold">
+                {sentenceFeedback.isValid ? (
+                  <CheckCircle className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                )}
+                <span>{sentenceFeedback.title}</span>
+              </div>
+
+              {sentenceFeedback.issues?.length > 0 && (
+                <ul className="list-disc pl-6 space-y-1 text-xs sm:text-sm text-rose-800">
+                  {sentenceFeedback.issues.map((issue, idx) => (
+                    <li key={idx}>{issue}</li>
+                  ))}
+                </ul>
+              )}
+
+              {sentenceFeedback.suggestions?.length > 0 && (
+                <div className="pt-2 border-t border-rose-200/70 space-y-2">
+                  <p className="text-xs font-bold uppercase tracking-wider text-rose-700">
+                    Suggested Correct Sentences:
+                  </p>
+                  <div className="space-y-2">
+                    {sentenceFeedback.suggestions.map((suggestion, idx) => (
+                      <div
+                        key={idx}
+                        className="bg-white border border-rose-200 rounded-lg px-3 py-2.5 flex items-center justify-between gap-2 text-slate-800"
+                      >
+                        <span className="text-sm font-medium">{suggestion}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => speakEnglishWord(suggestion)}
+                            title="Listen Suggestion"
+                            className="p-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-full transition"
+                          >
+                            <Volume2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUserSentence(suggestion);
+                              setSentenceFeedback(null);
+                            }}
+                            className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-xs font-semibold transition"
+                          >
+                            Use
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 1-3 Speaking Example Sentences Panel */}
+          {showExamples && (
+            <div className="bg-indigo-50/70 border border-indigo-100 rounded-xl p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-indigo-950 flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-indigo-600" />
+                  Daily Speaking Sentences with &ldquo;{currentWord.englishWord}&rdquo;
+                </h3>
+                <span className="text-xs text-indigo-600 font-medium">
+                  Listen &amp; repeat aloud
+                </span>
+              </div>
+
+              {loadingExamples ? (
+                <div className="py-4 flex items-center justify-center gap-2 text-sm text-indigo-700">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Finding speaking sentences...
+                </div>
+              ) : examplesError ? (
+                <p className="text-sm text-rose-600">{examplesError}</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {currentExamples.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="bg-white border border-indigo-100 rounded-lg p-3.5 flex items-start justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-2.5 text-sm text-slate-800">
+                        <span className="font-bold text-indigo-600 shrink-0">
+                          {idx + 1}.
+                        </span>
+                        <span>{item.text}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => speakEnglishWord(item.text)}
+                        title="Listen Sentence"
+                        className="p-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-600 rounded-full shrink-0 transition"
+                      >
+                        <Volume2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Bottom Controls */}
+          <div className="pt-4 border-t border-slate-100 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => handleMarkStatus("Need Revision")}
+              className="px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg text-sm font-semibold flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-4 h-4" /> Need Revision
+            </button>
+            <button
+              type="button"
+              onClick={() => handleMarkStatus("Learned")}
+              className="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-sm font-semibold flex items-center gap-1.5"
+            >
+              <CheckCircle className="w-4 h-4" /> Mark as Learned
+            </button>
+            <button
+              type="button"
+              onClick={handleNext}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-sm font-semibold flex items-center gap-1.5"
+            >
+              Next Word <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
         </div>
       )}
     </div>

@@ -1,9 +1,243 @@
 import mongoose from "mongoose";
 import Vocabulary from "../models/Vocabulary.js";
+import { evaluateUserSentence } from "../utils/grammarChecker.js";
 
 const ALLOWED_STATUSES = ["New", "Learning", "Learned", "Need Revision"];
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const buildFallbackSpeakingSentences = (word, partOfSpeech = "noun") => {
+  const cleanWord = word.trim();
+  const pos = String(partOfSpeech).toLowerCase();
+
+  if (pos.includes("verb")) {
+    return [
+      `I try to ${cleanWord} this carefully whenever I talk with people.`,
+      `Can you explain how you usually ${cleanWord} in daily life?`,
+      `Learning when to ${cleanWord} really helps in everyday conversations.`,
+    ];
+  }
+
+  if (pos.includes("adj")) {
+    return [
+      `To be honest, that sounds very ${cleanWord} to me.`,
+      `People often describe this situation as quite ${cleanWord} nowadays.`,
+      `In daily life, a ${cleanWord} approach makes things much easier.`,
+    ];
+  }
+
+  if (pos.includes("adv")) {
+    return [
+      `She spoke ${cleanWord} during our conversation this morning.`,
+      `Things usually work out better when we act ${cleanWord}.`,
+      `I noticed that people react ${cleanWord} in situations like that.`,
+    ];
+  }
+
+  if (pos.includes("idiom") || pos.includes("phrase") || cleanWord.includes(" ")) {
+    return [
+      `In everyday conversation, people often say "${cleanWord}" to sound natural.`,
+      `During our chat today, I found a great chance to use "${cleanWord}".`,
+      `Knowing how to use "${cleanWord}" makes spoken English much smoother.`,
+    ];
+  }
+
+  return [
+    `In everyday life, "${cleanWord}" is a very useful word to know.`,
+    `I heard someone talk about ${cleanWord} in a conversation today.`,
+    `Could you give me a simple example of ${cleanWord} in daily speaking?`,
+  ];
+};
+
+const isGoodSpeakingSentence = (sentence, targetWord) => {
+  if (typeof sentence !== "string") return false;
+  const trimmed = sentence.trim();
+  if (trimmed.length < 12 || trimmed.length > 140) return false;
+  const wordCount = trimmed.split(/\s+/).length;
+  if (wordCount < 4 || wordCount > 22) return false;
+  if (!trimmed.toLowerCase().includes(targetWord.toLowerCase())) return false;
+  return true;
+};
+
+const collectSpeakingSentences = async ({
+  word,
+  partOfSpeech = "noun",
+  savedExample = "",
+  includeDictionary = true,
+}) => {
+  const collected = [];
+  const seen = new Set();
+
+  const addSentence = (text, source) => {
+    if (typeof text !== "string") return;
+    const clean = text.replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    collected.push({ text: clean, source });
+  };
+
+  if (savedExample) {
+    addSentence(savedExample, "saved");
+  }
+
+  const isSingleWord = !/\s/.test(word);
+  const encodedWord = encodeURIComponent(word.toLowerCase());
+
+  const dictPromise =
+    includeDictionary && isSingleWord
+      ? fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodedWord}`, {
+          signal: AbortSignal.timeout(3500),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null)
+      : Promise.resolve(null);
+
+  const tatoebaQuery = isSingleWord ? word : `"${word}"`;
+  const tatoebaPromise = fetch(
+    `https://tatoeba.org/en/api_v0/search?from=eng&orphans=no&sort=relevance&query=${encodeURIComponent(
+      tatoebaQuery,
+    )}`,
+    { signal: AbortSignal.timeout(3500) },
+  )
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+
+  const [dictData, tatoebaData] = await Promise.all([
+    dictPromise,
+    tatoebaPromise,
+  ]);
+
+  if (Array.isArray(tatoebaData?.results)) {
+    const candidates = tatoebaData.results
+      .map((item) => item?.text)
+      .filter((txt) => isGoodSpeakingSentence(txt, word))
+      .sort((a, b) => a.length - b.length);
+
+    for (const sentence of candidates) {
+      if (collected.length >= 3) break;
+      addSentence(sentence, "speaking");
+    }
+  }
+
+  if (collected.length < 3 && Array.isArray(dictData)) {
+    for (const entry of dictData) {
+      if (collected.length >= 3) break;
+      for (const meaning of entry?.meanings || []) {
+        if (collected.length >= 3) break;
+        for (const def of meaning?.definitions || []) {
+          if (collected.length >= 3) break;
+          if (isGoodSpeakingSentence(def?.example, word)) {
+            addSentence(def.example, "dictionary");
+          }
+        }
+      }
+    }
+  }
+
+  if (collected.length < 3) {
+    const fallbacks = buildFallbackSpeakingSentences(word, partOfSpeech);
+    for (const sentence of fallbacks) {
+      if (collected.length >= 3) break;
+      addSentence(sentence, "practice");
+    }
+  }
+
+  return collected.slice(0, 3);
+};
+
+export const getSpeakingSentences = async (req, res) => {
+  try {
+    const rawWord = typeof req.query.word === "string" ? req.query.word.trim() : "";
+    const partOfSpeech =
+      typeof req.query.partOfSpeech === "string"
+        ? req.query.partOfSpeech.trim()
+        : "noun";
+    const savedExample =
+      typeof req.query.savedExample === "string"
+        ? req.query.savedExample.trim()
+        : "";
+
+    if (!rawWord || rawWord.length > 100) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid English word is required.",
+      });
+    }
+
+    const sentences = await collectSpeakingSentences({
+      word: rawWord,
+      partOfSpeech,
+      savedExample,
+      includeDictionary: true,
+    });
+
+    return res.status(200).json({
+      success: true,
+      word: rawWord,
+      sentences,
+    });
+  } catch (error) {
+    console.error("Get speaking sentences error:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to load example sentences.",
+    });
+  }
+};
+
+export const checkSentenceGrammar = async (req, res) => {
+  try {
+    const { sentence, word, partOfSpeech = "noun", savedExample = "" } =
+      req.body;
+
+    if (typeof sentence !== "string" || !sentence.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Please write a sentence to check.",
+      });
+    }
+
+    if (typeof word !== "string" || !word.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Target word is required.",
+      });
+    }
+
+    if (sentence.trim().length > 500) {
+      return res.status(400).json({
+        success: false,
+        message: "Sentence is too long (max 500 characters).",
+      });
+    }
+
+    const exampleObjects = await collectSpeakingSentences({
+      word: word.trim(),
+      partOfSpeech: String(partOfSpeech).trim(),
+      savedExample: String(savedExample).trim(),
+      includeDictionary: false,
+    });
+
+    const result = await evaluateUserSentence({
+      sentence: sentence.trim(),
+      word: word.trim(),
+      exampleSuggestions: exampleObjects.map((item) => item.text),
+    });
+
+    return res.status(200).json({
+      success: true,
+      ...result,
+    });
+  } catch (error) {
+    console.error("Check sentence grammar error:", error.message);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to check sentence grammar.",
+    });
+  }
+};
 
 export const getVocabStats = async (req, res) => {
   try {
