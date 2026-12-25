@@ -90,11 +90,11 @@ const MyVocabulary = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto p-6">
+    <div className="max-w-6xl mx-auto px-4 py-5 sm:p-6">
       {/* Top Bar */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-800">
             My Vocabulary Library
           </h1>
           <p className="text-sm text-slate-500">
@@ -104,9 +104,9 @@ const MyVocabulary = () => {
 
         <button
           onClick={() => exportVocabularyToExcel(words)}
-          className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2 text-sm shadow-sm"
+          className="w-full md:w-auto justify-center bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2.5 rounded-lg font-medium flex items-center gap-2 text-sm shadow-sm transition"
         >
-          <FileSpreadsheet className="w-4 h-4" /> Export to Excel (.xlsx)
+          <FileSpreadsheet className="w-4 h-4 shrink-0" /> Export to Excel (.xlsx)
         </button>
       </div>
 
@@ -173,10 +173,10 @@ const MyVocabulary = () => {
             >
               <div>
                 <div className="flex justify-between items-start gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <h3
                       onClick={() => setSelectedWord(word)}
-                      className="text-xl font-bold text-slate-800 capitalize cursor-pointer hover:text-indigo-600"
+                      className="text-lg sm:text-xl font-bold text-slate-800 capitalize cursor-pointer hover:text-indigo-600 break-words"
                     >
                       {word.englishWord}
                     </h3>
@@ -255,10 +255,10 @@ const MyVocabulary = () => {
       {/* Word Details Modal */}
       {selectedWord && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-xl">
-            <div className="flex justify-between items-start">
-              <div>
-                <h2 className="text-2xl font-bold text-slate-800 capitalize">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-4 shadow-xl">
+            <div className="flex justify-between items-start gap-3">
+              <div className="min-w-0">
+                <h2 className="text-xl sm:text-2xl font-bold text-slate-800 capitalize break-words">
                   {selectedWord.englishWord}
                 </h2>
                 <p className="text-sm text-slate-500">

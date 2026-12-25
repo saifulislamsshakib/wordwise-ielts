@@ -247,9 +247,9 @@ const AddWord = () => {
     Boolean(formData.englishWord.trim()) || Boolean(formData.banglaMeaning.trim());
 
   return (
-    <div className="max-w-4xl mx-auto p-6 space-y-6">
+    <div className="max-w-4xl mx-auto px-4 py-5 sm:p-6 space-y-5 sm:space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-slate-800">
+        <h1 className="text-xl sm:text-2xl font-bold text-slate-800">
           Add New Vocabulary
         </h1>
         <p className="text-sm text-slate-500 mt-1">
@@ -261,7 +261,7 @@ const AddWord = () => {
       {/* Quick Auto-Translate & One-Click Save Card */}
       <form
         onSubmit={saveVocabulary}
-        className="bg-indigo-50/80 border border-indigo-200 rounded-2xl p-6 space-y-4 shadow-sm"
+        className="bg-indigo-50/80 border border-indigo-200 rounded-2xl p-4 sm:p-6 space-y-4 shadow-sm"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-semibold text-indigo-950 flex items-center gap-1.5">
@@ -296,7 +296,7 @@ const AddWord = () => {
           <button
             type="submit"
             disabled={saving || (!quickInput.trim() && !hasPreview)}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl font-semibold flex items-center justify-center gap-2 transition shadow-sm disabled:opacity-50 shrink-0"
+            className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-3 rounded-xl font-semibold flex items-center justify-center gap-2 transition shadow-sm disabled:opacity-50 shrink-0"
           >
             {saving ? (
               <Loader2 className="w-5 h-5 animate-spin" />
@@ -311,9 +311,9 @@ const AddWord = () => {
         {hasPreview && (
           <div className="bg-white border border-indigo-100 rounded-xl p-4 space-y-3">
             <div className="flex items-start justify-between gap-3">
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xl font-bold text-slate-800 capitalize">
+                  <span className="text-lg sm:text-xl font-bold text-slate-800 capitalize break-words">
                     {formData.englishWord || "..."}
                   </span>
                   {formData.partOfSpeech && (
@@ -446,7 +446,7 @@ const AddWord = () => {
       {showDetails && (
         <form
           onSubmit={saveVocabulary}
-          className="bg-white shadow-sm border border-slate-200 rounded-xl p-6 space-y-5"
+          className="bg-white shadow-sm border border-slate-200 rounded-xl p-4 sm:p-6 space-y-5"
         >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {/* English Word + Audio */}

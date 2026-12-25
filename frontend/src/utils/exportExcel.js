@@ -25,9 +25,9 @@ export const exportVocabularyToExcel = (words) => {
 
   const worksheet = XLSX.utils.json_to_sheet(formattedData);
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, "WordWise IELTS");
+  XLSX.utils.book_append_sheet(workbook, worksheet, "WordWise");
 
   // ফাইল ডাউনলোড
-  const fileName = `WordWise_IELTS_Vocabulary_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const fileName = `WordWise_Vocabulary_${new Date().toISOString().slice(0, 10)}.xlsx`;
   XLSX.writeFile(workbook, fileName);
 };

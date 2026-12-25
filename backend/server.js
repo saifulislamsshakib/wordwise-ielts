@@ -44,7 +44,7 @@ app.use("/api/auth", authRoutes);
 app.use("/api/vocabulary", vocabRoutes);
 
 app.get("/", (req, res) => {
-  res.send("WordWise IELTS API is running...");
+  res.send("WordWise API is running...");
 });
 
 const PORT = process.env.PORT || 5000;

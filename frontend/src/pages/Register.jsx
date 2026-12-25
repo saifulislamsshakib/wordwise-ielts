@@ -64,8 +64,8 @@ const Register = () => {
   };
 
   return (
-    <div className="min-h-[calc(100vh-7rem)] flex items-center justify-center px-4">
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-8">
+    <div className="min-h-[calc(100vh-7rem)] flex items-center justify-center px-4 py-6">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8">
         <div className="text-center mb-7">
           <div className="w-12 h-12 bg-indigo-50 text-indigo-600 rounded-xl flex items-center justify-center mx-auto mb-3">
             <BookMarked className="w-6 h-6" />
@@ -74,7 +74,7 @@ const Register = () => {
             Create Your Account
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Build and track your own IELTS vocabulary collection
+            Build and track your own personal WordWise vocabulary collection
           </p>
         </div>
 
