@@ -59,10 +59,11 @@ export const checkSentenceWithAPI = async ({
   return data;
 };
 
-//English -> Bangla & Dictionary Auto Lookup
-export const lookupEnglishWord = async (word) => {
+// English -> Bangla & Dictionary Auto Lookup (parallel for speed)
+export const lookupEnglishWord = async (word, options = {}) => {
+  const { signal, skipTranslation = false } = options;
   const cleanWord = word.trim().toLowerCase();
-  let result = {
+  const result = {
     englishWord: cleanWord,
     englishDefinition: "",
     banglaMeaning: "",
@@ -71,52 +72,63 @@ export const lookupEnglishWord = async (word) => {
     exampleSentence: "",
   };
 
-  // Free Dictionary API
-  try {
-    const dictRes = await axios.get(
-      `https://api.dictionaryapi.dev/api/v2/entries/en/${cleanWord}`,
-    );
-    const entry = dictRes.data[0];
+  const dictPromise = axios
+    .get(
+      `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(cleanWord)}`,
+      { signal },
+    )
+    .then((dictRes) => {
+      const entry = dictRes.data?.[0];
+      if (!entry) return;
 
-    // IPA Pronunciation
-    const phoneticObj = entry.phonetics?.find((p) => p.text);
-    result.ipaPronunciation = entry.phonetic || phoneticObj?.text || "";
+      const phoneticObj = entry.phonetics?.find((p) => p.text);
+      result.ipaPronunciation = entry.phonetic || phoneticObj?.text || "";
 
-    // Meaning, Part of Speech ও Example
-    if (entry.meanings && entry.meanings.length > 0) {
-      const firstMeaning = entry.meanings[0];
-      result.partOfSpeech = firstMeaning.partOfSpeech || "noun";
-      if (firstMeaning.definitions && firstMeaning.definitions.length > 0) {
-        result.englishDefinition = firstMeaning.definitions[0].definition || "";
-        result.exampleSentence = firstMeaning.definitions[0].example || "";
+      if (entry.meanings && entry.meanings.length > 0) {
+        const firstMeaning = entry.meanings[0];
+        result.partOfSpeech = firstMeaning.partOfSpeech || "noun";
+        if (firstMeaning.definitions && firstMeaning.definitions.length > 0) {
+          result.englishDefinition =
+            firstMeaning.definitions[0].definition || "";
+          result.exampleSentence = firstMeaning.definitions[0].example || "";
+        }
       }
-    }
-  } catch (err) {
-    console.warn(
-      "Dictionary API lookup failed, falling back to manual/translation.",
-    );
-  }
+    })
+    .catch((err) => {
+      if (axios.isCancel(err)) throw err;
+      console.warn(
+        "Dictionary API lookup failed, falling back to manual/translation.",
+      );
+    });
 
-  // English -> Bangla Translation (MyMemory Free API)
-  try {
-    const transRes = await axios.get(
-      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleanWord)}&langpair=en|bn`,
-    );
-    if (transRes.data?.responseData?.translatedText) {
-      result.banglaMeaning = transRes.data.responseData.translatedText;
-    }
-  } catch (err) {
-    console.warn("Translation API failed.");
-  }
+  const transPromise = skipTranslation
+    ? Promise.resolve()
+    : axios
+        .get(
+          `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleanWord)}&langpair=en|bn`,
+          { signal },
+        )
+        .then((transRes) => {
+          if (transRes.data?.responseData?.translatedText) {
+            result.banglaMeaning = transRes.data.responseData.translatedText;
+          }
+        })
+        .catch((err) => {
+          if (axios.isCancel(err)) throw err;
+          console.warn("Translation API failed.");
+        });
 
+  await Promise.all([dictPromise, transPromise]);
   return result;
 };
 
-// ৩. Bangla -> English Auto Lookup
-export const lookupBanglaWord = async (banglaText) => {
+// Bangla -> English Auto Lookup
+export const lookupBanglaWord = async (banglaText, options = {}) => {
+  const { signal } = options;
   const cleanText = banglaText.trim();
   const transRes = await axios.get(
     `https://api.mymemory.translated.net/get?q=${encodeURIComponent(cleanText)}&langpair=bn|en`,
+    { signal },
   );
 
   const mainTranslation = transRes.data?.responseData?.translatedText || "";
