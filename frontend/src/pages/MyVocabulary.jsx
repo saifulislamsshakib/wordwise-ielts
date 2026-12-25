@@ -14,6 +14,7 @@ import {
 } from "../services/vocabService";
 import { speakEnglishWord } from "../utils/speech";
 import { exportVocabularyToExcel } from "../utils/exportExcel";
+import { VOCAB_CATEGORIES } from "../constants/categories";
 
 const MyVocabulary = () => {
   const [words, setWords] = useState([]);
@@ -145,11 +146,11 @@ const MyVocabulary = () => {
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"
           >
             <option value="All">All Categories</option>
-            <option value="IELTS Academic">IELTS Academic</option>
-            <option value="IELTS Speaking">IELTS Speaking</option>
-            <option value="IELTS Writing">IELTS Writing</option>
-            <option value="Daily Use">Daily Use</option>
-            <option value="General">General</option>
+            {VOCAB_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
           </select>
         </div>
       </div>

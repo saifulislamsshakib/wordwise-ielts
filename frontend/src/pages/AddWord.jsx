@@ -16,6 +16,7 @@ import {
   addVocabToDB,
 } from "../services/vocabService";
 import { speakEnglishWord } from "../utils/speech";
+import { VOCAB_CATEGORIES } from "../constants/categories";
 
 const INITIAL_FORM = {
   englishWord: "",
@@ -27,7 +28,7 @@ const INITIAL_FORM = {
   exampleSentence: "",
   banglaExample: "",
   personalNote: "",
-  category: "IELTS Academic",
+  category: "Daily Speaking",
   learningStatus: "New",
 };
 
@@ -397,11 +398,11 @@ const AddWord = () => {
               onChange={handleChange}
               className="px-2.5 py-1.5 border border-indigo-200 rounded-lg bg-white text-slate-700 text-xs font-medium"
             >
-              <option value="IELTS Academic">IELTS Academic</option>
-              <option value="IELTS Speaking">IELTS Speaking</option>
-              <option value="IELTS Writing">IELTS Writing</option>
-              <option value="Daily Use">Daily Use</option>
-              <option value="General">General</option>
+              {VOCAB_CATEGORIES.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
             </select>
           </div>
 
